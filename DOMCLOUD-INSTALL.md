@@ -8,7 +8,7 @@ This installer prepares the VFX Studio Node.js application on DOM Cloud. It is s
 2. Keep the DOM Cloud `node lts` feature enabled.
 3. Commit the updated `domcloud.yml` and `vfx-setup.sh` files.
 4. Trigger a deployment from DOM Cloud.
-5. Open `https://YOUR-DOMAIN/auth/setup` and create the first administrator if no administrator exists.
+5. On first startup, the app automatically creates a root administrator if the users table is empty. The randomly generated credentials are saved in `storage/initial-admin.txt` with private file permissions. Read them over SSH with `cat storage/initial-admin.txt`, sign in at `/auth/login`, then securely save the password and delete that file. If you already have users, no account is created or changed.
 
 ## What it does
 
@@ -18,10 +18,11 @@ This installer prepares the VFX Studio Node.js application on DOM Cloud. It is s
 - Creates required storage/runtime directories.
 - Installs dependencies and runs the repository build check.
 - Checks that Node's built-in SQLite module is available.
+- Creates the first root admin automatically on an empty users table, using a cryptographically random password.
 
 ## Data safety
 
-The script does not delete or overwrite an existing `.env`, `storage/`, SQLite database, backups, or uploaded files.
+The script does not delete or overwrite an existing `.env`, `storage/`, SQLite database, backups, or uploaded files. The automatic admin bootstrap runs only when the users table is empty; it never resets an existing account.
 
 ## Important limits
 
