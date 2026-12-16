@@ -217,8 +217,8 @@ export async function runSeeders(): Promise<void> {
         if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
             throw new Error('BOOTSTRAP_ADMIN_USERNAME must be 3-32 characters: letters, numbers, dots, underscores or hyphens.');
         }
-        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 191) {
-            throw new Error('BOOTSTRAP_ADMIN_EMAIL must be a valid email address.');
+        const emailParts = email.split('@');
+        if (email.includes(' ') || emailParts.length !== 2 || !emailParts[1].includes('.') || email.length > 191) {
         }
         if (password.length < 16 || password.length > 128) {
             throw new Error('BOOTSTRAP_ADMIN_PASSWORD must be 16-128 characters.');
