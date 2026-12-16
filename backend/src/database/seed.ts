@@ -207,7 +207,7 @@ export async function runSeeders(): Promise<void> {
 
         if (!password && fs.existsSync(credentialsFile)) {
             const saved = fs.readFileSync(credentialsFile, 'utf8');
-            const read = (key: string) => saved.match(new RegExp('^' + key + '=(.*)
+            const read = (key: string) => saved.split(/\r?\n/).find((line) => line.startsWith(key + '='))?.slice(key.length + 1) || '';
 , 'm'))?.[1] || '';
             username = read('username') || username;
             email = read('email') || email;
@@ -255,7 +255,7 @@ export async function runSeeders(): Promise<void> {
                 `email=${email}`,
                 `password=${password}`,
                 '',
-            ].join('\\n');
+            ].join('\n');
             fs.writeFileSync(credentialsFile, contents, { encoding: 'utf8', mode: 0o600 });
             try { fs.chmodSync(credentialsFile, 0o600); } catch { /* permissions may be restricted */ }
         }
