@@ -208,7 +208,6 @@ export async function runSeeders(): Promise<void> {
         if (!password && fs.existsSync(credentialsFile)) {
             const saved = fs.readFileSync(credentialsFile, 'utf8');
             const read = (key: string) => saved.split(/\r?\n/).find((line) => line.startsWith(key + '='))?.slice(key.length + 1) || '';
-, 'm'))?.[1] || '';
             username = read('username') || username;
             email = read('email') || email;
             password = read('password');
