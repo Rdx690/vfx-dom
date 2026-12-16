@@ -1,4 +1,8 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import bcrypt from 'bcryptjs';
+import { logger } from '../utils/logger';
 import { config } from '../config/index';
 import { db } from './connection';
 
@@ -189,5 +193,78 @@ export async function runSeeders(): Promise<void> {
         if (!exists) {
             await db.execute('INSERT INTO settings (`key`, value) VALUES (?, ?)', [k, v]);
         }
+    }
+
+    // 6. Bootstrap the first root administrator once, without relying on the browser setup form.
+    // Credentials can be supplied through BOOTSTRAP_ADMIN_* environment variables.
+    // Otherwise a strong random password is generated and written to a private file in storage.
+    const userCount = await db.queryOne<{ cnt: number }>('SELECT COUNT(*) AS cnt FROM users');
+    if (Number(userCount?.cnt || 0) === 0) {
+        const credentialsFile = path.join(config.paths.storageDir, 'initial-admin.txt');
+        let username = (process.env.BOOTSTRAP_ADMIN_USERNAME || 'admin').trim().toLowerCase();
+        let email = (process.env.BOOTSTRAP_ADMIN_EMAIL || 'admin@localhost').trim().toLowerCase();
+        let password = process.env.BOOTSTRAP_ADMIN_PASSWORD || '';
+
+        if (!password && fs.existsSync(credentialsFile)) {
+            const saved = fs.readFileSync(credentialsFile, 'utf8');
+            const read = (key: string) => saved.match(new RegExp('^' + key + '=(.*)
+, 'm'))?.[1] || '';
+            username = read('username') || username;
+            email = read('email') || email;
+            password = read('password');
+        }
+        if (!password) password = crypto.randomBytes(24).toString('base64url');
+
+        if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+            throw new Error('BOOTSTRAP_ADMIN_USERNAME must be 3-32 characters: letters, numbers, dots, underscores or hyphens.');
+        }
+        if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 191) {
+            throw new Error('BOOTSTRAP_ADMIN_EMAIL must be a valid email address.');
+        }
+        if (password.length < 16 || password.length > 128) {
+            throw new Error('BOOTSTRAP_ADMIN_PASSWORD must be 16-128 characters.');
+        }
+
+        const duplicate = await db.queryOne<{ id: number }>(
+            'SELECT id FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?',
+            [username, email]
+        );
+        if (duplicate) {
+            throw new Error('Bootstrap admin username/email already exists but users table count is zero; inspect the database before continuing.');
+        }
+
+        const passwordHash = await bcrypt.hash(password, 12);
+        const insert = await db.execute(
+            `INSERT INTO users (uuid, username, email, name_first, name_last, password, language, root_admin, gravatar)
+             VALUES (?, ?, ?, ?, ?, ?, 'en', 1, 1)`,
+            [
+                crypto.randomUUID(),
+                username,
+                email,
+                (process.env.BOOTSTRAP_ADMIN_FIRST_NAME || 'VFX').trim().slice(0, 64),
+                (process.env.BOOTSTRAP_ADMIN_LAST_NAME || 'Admin').trim().slice(0, 64),
+                passwordHash,
+            ]
+        );
+
+        if (!process.env.BOOTSTRAP_ADMIN_PASSWORD) {
+            const contents = [
+                'VFX Studio initial administrator credentials',
+                'Keep this file private. Delete it after saving the credentials securely.',
+                `username=${username}`,
+                `email=${email}`,
+                `password=${password}`,
+                '',
+            ].join('\\n');
+            fs.writeFileSync(credentialsFile, contents, { encoding: 'utf8', mode: 0o600 });
+            try { fs.chmodSync(credentialsFile, 0o600); } catch { /* permissions may be restricted */ }
+        }
+
+        logger.info('Initial root administrator created automatically', {
+            userId: insert.insertId,
+            username,
+            email,
+            credentialsFile: process.env.BOOTSTRAP_ADMIN_PASSWORD ? 'password supplied through environment' : 'storage/initial-admin.txt',
+        });
     }
 }
